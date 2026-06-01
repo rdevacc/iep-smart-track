@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, Filter, MoreVertical, GraduationCap, Plus, Trash2, X, FileText, UploadCloud, CheckCircle2, Paperclip } from 'lucide-react';
+import { Search, Filter, MoreVertical, GraduationCap, Plus, Trash2, X, FileText, UploadCloud, CheckCircle2, Paperclip, Pencil } from 'lucide-react';
 import { Student, Indicator } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import { parseIepFile } from '../services/iep-parser.service';
@@ -100,6 +100,7 @@ export const StudentDatabase = ({ students, onAddStudent, onDeleteStudent, onUpd
   const [newPhone, setNewPhone] = useState('');
   const [newIndicators, setNewIndicators] = useState<Indicator[]>([]);
   const [tempIndicator, setTempIndicator] = useState({ category: '', text: '' });
+  const [editingIndicatorId, setEditingIndicatorId] = useState<string | null>(null);
 
   const processIepFile = async (file: File) => {
 
@@ -199,9 +200,68 @@ export const StudentDatabase = ({ students, onAddStudent, onDeleteStudent, onUpd
   );
 
   const handleAddIndicator = () => {
-    if (!tempIndicator.category || !tempIndicator.text) return;
-    setNewIndicators([...newIndicators, { ...tempIndicator, id: Math.random().toString(36).substr(2, 9) }]);
-    setTempIndicator({ category: '', text: '' });
+
+    if (
+      !tempIndicator.category.trim() ||
+      !tempIndicator.text.trim()
+    ) {
+      return;
+    }
+
+    if (editingIndicatorId) {
+
+      setNewIndicators(
+        newIndicators.map(
+          indicator =>
+            indicator.id === editingIndicatorId
+              ? {
+                  ...indicator,
+                  category:
+                    tempIndicator.category,
+                  text:
+                    tempIndicator.text
+                }
+              : indicator
+        )
+      );
+
+      setEditingIndicatorId(null);
+
+    } else {
+
+      setNewIndicators([
+        ...newIndicators,
+        {
+          ...tempIndicator,
+          id: Math.random()
+            .toString(36)
+            .substr(2, 9)
+        }
+      ]);
+    }
+
+    setTempIndicator({
+      category: '',
+      text: ''
+    });
+  };
+
+  const handleEditIndicator = (
+    indicator: {
+      id: string;
+      category: string;
+      text: string;
+    }
+  ) => {
+
+    setTempIndicator({
+      category: indicator.category,
+      text: indicator.text
+    });
+
+    setEditingIndicatorId(
+      indicator.id
+    );
   };
 
   const removeIndicator = (id: string) => {
@@ -641,23 +701,44 @@ export const StudentDatabase = ({ students, onAddStudent, onDeleteStudent, onUpd
                           placeholder="e.g. Can solve division problems"
                         />
                       </div>
-                      <button 
+                      <button
                         type="button"
                         onClick={handleAddIndicator}
                         className="col-span-12 lg:col-span-2 bg-blue-600 text-white rounded-xl h-[38px] flex items-center justify-center hover:bg-blue-500 transition-all font-bold text-xs"
                       >
-                        ADD
+                        {editingIndicatorId
+                          ? "UPDATE"
+                          : "ADD"}
                       </button>
                     </div>
 
                     <div className="flex flex-wrap gap-2 pt-2">
                       {newIndicators.map(ind => (
-                        <div key={ind.id} className="flex items-center gap-2 px-3 py-2 bg-slate-800 text-slate-200 rounded-xl text-[10px] font-medium border border-slate-700">
-                          <span className="text-blue-400 font-bold uppercase tracking-tight">{ind.category}:</span>
+                        <div
+                          key={ind.id}
+                          className="flex items-center gap-2 px-3 py-2 bg-slate-800 text-slate-200 rounded-xl text-[10px] font-medium border border-slate-700"
+                        >
+                          <span className="text-blue-400 font-bold uppercase tracking-tight">
+                            {ind.category}:
+                          </span>
+
                           {ind.text}
-                          <button 
+
+                          <button
                             type="button"
-                            onClick={() => removeIndicator(ind.id)}
+                            onClick={() =>
+                              handleEditIndicator(ind)
+                            }
+                            className="p-1 hover:bg-slate-700 rounded-full text-slate-500 hover:text-yellow-400 transition-all"
+                          >
+                            <Pencil size={12} />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              removeIndicator(ind.id)
+                            }
                             className="p-1 hover:bg-slate-700 rounded-full text-slate-500 hover:text-red-400 transition-all"
                           >
                             <Trash2 size={12} />
