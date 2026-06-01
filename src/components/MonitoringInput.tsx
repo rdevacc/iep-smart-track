@@ -65,9 +65,9 @@ export const MonitoringInput = ({ student, onSave }: MonitoringInputProps) => {
   };
 
   return (
-    <div className="grid grid-cols-12 gap-6 h-full overflow-hidden">
+    <div className="grid grid-cols-12 gap-6 h-full min-h-0 overflow-hidden">
       {/* Column 1: Scoring Forms */}
-      <section className="col-span-12 lg:col-span-5 flex flex-col gap-4 overflow-y-auto pr-2 custom-scrollbar">
+      <section className="col-span-12 lg:col-span-5 flex flex-col gap-4 overflow-y-auto min-h-0 pr-2 custom-scrollbar">
         {categories.map(([category, items]) => (
           <div key={category} className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
             <h3 className="text-sm font-bold text-slate-700 mb-4 flex items-center gap-2">
@@ -116,8 +116,8 @@ export const MonitoringInput = ({ student, onSave }: MonitoringInputProps) => {
       </section>
 
       {/* Column 2: Live Narrative Preview */}
-      <section className="col-span-12 lg:col-span-7 flex flex-col gap-6">
-        <div className="bg-white rounded-xl flex-1 border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+      <section className="col-span-12 lg:col-span-7 flex flex-col gap-6 min-h-0">
+        <div className="bg-white rounded-xl flex-1 min-h-0 border border-slate-200 shadow-sm flex flex-col overflow-hidden">
           <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50 rounded-t-xl">
             <div>
               <h3 className="text-sm font-bold text-slate-700">Narrative Preview</h3>
@@ -128,7 +128,7 @@ export const MonitoringInput = ({ student, onSave }: MonitoringInputProps) => {
             </span>
           </div>
           
-          <div className="p-6 overflow-y-auto flex-1 space-y-4 custom-scrollbar">
+          <div className="p-6 overflow-y-auto flex-1 min-h-0 space-y-4 custom-scrollbar">
             {narratives.length === 0 && !activityLog && (
               <div className="h-full flex flex-col items-center justify-center text-slate-300 p-8 text-center">
                 <FileText size={48} strokeWidth={1} className="mb-4 opacity-20" />

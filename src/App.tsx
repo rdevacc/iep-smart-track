@@ -1,4 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { auth } from './lib/firebase';
+import { signOut } from 'firebase/auth';
+import { useAuthState } from 'react-firebase-hooks/auth';
+import { Timestamp } from 'firebase/firestore';
 import { Navigation } from './components/Navigation';
 import { MonitoringInput } from './components/MonitoringInput';
 import { MonthlyDashboard } from './components/MonthlyDashboard';
@@ -7,64 +11,246 @@ import { ReportArchives } from './components/ReportArchives';
 import { id } from 'date-fns/locale';
 import { format } from 'date-fns';
 import { DailyRecord, Student } from './types';
-import { STUDENTS, MOCK_RECORDS } from './constants';
 import { Search, Bell, Calendar as CalendarIcon, Settings, ChevronDown, User, LogOut, GraduationCap } from 'lucide-react';
+import { createStudent, loadStudents, deleteStudent } from './services/student.service';
+import LoginPage from './components/LoginPage';
+import {
+  createRecord,
+  loadRecords
+} from './services/record.service';
+import { supabase } from './lib/supabase';
+
+import {
+  generateRecordPdf
+} from './services/pdf.service';
+
+import {
+  uploadPdf
+} from './services/pdf-storage.service';
+
+import { testUpload }
+from './services/storage.service';
 
 export default function App() {
+  const [user, authLoading] =
+    useAuthState(auth);
+
+    console.log("AUTH USER:", user);
+    
   const [activeTab, setActiveTab] = useState('dashboard'); // set default tab to dashboard review
-  const [students, setStudents] = useState<Student[]>(() => {
-    const saved = localStorage.getItem('edutrack_students');
-    return saved && JSON.parse(saved).length > 0 ? JSON.parse(saved) : STUDENTS;
-  });
+  const [students, setStudents] = useState<Student[]>([]);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
-  const [records, setRecords] = useState<DailyRecord[]>(() => {
-    const saved = localStorage.getItem('edutrack_records');
-    return saved && JSON.parse(saved).length > 0 ? JSON.parse(saved) : MOCK_RECORDS;
-  });
+  const [records, setRecords] = useState<DailyRecord[]>([]);
 
   // Assign initial selected student if none selected yet
+
+  useEffect(() => {
+
+    const fetchData = async () => {
+
+      if (!user) return;
+
+      try {
+
+        const students =
+          await loadStudents();
+
+        const records =
+          await loadRecords();
+
+        console.log(
+          "LOADED STUDENTS:",
+          students
+        );
+
+        console.log(
+          "LOADED RECORDS:",
+          records
+        );
+
+        setStudents(
+          students
+        );
+
+        setRecords(
+          records
+        );
+
+      } catch (error) {
+
+        console.error(
+          "LOAD DATA ERROR:",
+          error
+        );
+
+      }
+
+    };
+
+    fetchData();
+
+  }, [user]);
+
   useEffect(() => {
     if (!selectedStudent && students.length > 0) {
       setSelectedStudent(students[0]);
     }
   }, [students, selectedStudent]);
 
+  useEffect(() => {
+
+    async function testSupabase() {
+
+      try {
+
+        const { data, error } =
+          await supabase.storage
+            .from('reports')
+            .list();
+
+        console.log(
+          'SUPABASE DATA:',
+          data
+        );
+
+        console.log(
+          'SUPABASE ERROR:',
+          error
+        );
+
+      } catch (err) {
+
+        console.error(
+          'SUPABASE EXCEPTION:',
+          err
+        );
+
+      }
+
+    }
+
+    testSupabase();
+
+  }, []);
+
   const [currentDate] = useState(new Date());
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
 
-  useEffect(() => {
-    localStorage.setItem('edutrack_students', JSON.stringify(students));
-  }, [students]);
+  // useEffect(() => {
+  //   localStorage.setItem('edutrack_students', JSON.stringify(students));
+  // }, [students]);
 
-  useEffect(() => {
-    localStorage.setItem('edutrack_records', JSON.stringify(records));
-  }, [records]);
+  // useEffect(() => {
+  //   localStorage.setItem('edutrack_records', JSON.stringify(records));
+  // }, [records]);
 
-  const handleSaveRecord = (newRecord: DailyRecord) => {
-    setRecords(prev => [newRecord, ...prev]);
-    // Navigate to dashboard to see the update
-    setActiveTab('dashboard');
+  const handleSaveRecord = async (
+    newRecord: DailyRecord
+  ) => {
+
+    if (!selectedStudent) {
+      throw new Error(
+        'No student selected'
+      );
+    }
+
+    console.log(
+      'SELECTED STUDENT:',
+      selectedStudent
+    );
+
+    console.log(
+      'NEW RECORD:',
+      newRecord
+    );
+
+    console.log(
+      'SCORES:',
+      newRecord.scores
+    );
+
+    const pdfBlob =
+      await generateRecordPdf(
+        newRecord,
+        selectedStudent
+      );
+
+    const fileName =
+      `${newRecord.studentId}-${Date.now()}.pdf`;
+
+    const pdfUrl =
+      await uploadPdf(
+        fileName,
+        pdfBlob
+      );
+
+    await createRecord({
+      ...newRecord,
+      pdfUrl
+    });
+
+    const records =
+      await loadRecords();
+
+    setRecords(records);
+
+    setActiveTab(
+      'dashboard'
+    );
+
   };
 
-  const handleAddStudent = (studentData: Omit<Student, 'id'>) => {
+  const handleAddStudent = async (studentData: Omit<Student, 'id'>) => {
+
+    console.log(
+      "HANDLE ADD STUDENT"
+    );
+
     const newStudent: Student = {
       ...studentData,
       id: Math.random().toString(36).substr(2, 9),
-      createdAt: new Date().toISOString()
+      createdAt: Timestamp.now()
     };
-    setStudents(prev => [...prev, newStudent]);
-    if (!selectedStudent) setSelectedStudent(newStudent);
+
+    console.log(
+      "NEW STUDENT:",
+      newStudent
+    );
+
+    await createStudent(
+      newStudent
+    );
+
+    const students =
+      await loadStudents();
+
+    console.log(
+      "LOADED STUDENTS:",
+      students
+    );
+
+    setStudents(
+      students
+    );
   };
 
-  const handleDeleteStudent = (id: string) => {
-    if (window.confirm('Are you sure you want to delete this student profile and all associated data?')) {
-      setStudents(prev => prev.filter(s => s.id !== id));
-      setRecords(prev => prev.filter(r => r.studentId !== id));
-      if (selectedStudent?.id === id) {
-        setSelectedStudent(students.find(s => s.id !== id) || null);
-      }
-    }
-  };
+  const handleDeleteStudent =
+    async (
+      firestoreId: string
+    ) => {
+
+      await deleteStudent(
+        firestoreId
+      );
+
+      const students =
+        await loadStudents();
+
+      setStudents(
+        students
+      );
+
+    };
 
   const handleUpdateStudent = (updatedStudent: Student) => {
     setStudents(prev => prev.map(s => s.id === updatedStudent.id ? updatedStudent : s));
@@ -75,10 +261,28 @@ export default function App() {
 
   const studentRecords = records.filter(r => r.studentId === selectedStudent?.id);
 
+const handleLogout = async () => {
+  try {
+    await signOut(auth);
+
+    console.log("LOGOUT SUCCESS");
+    console.log(auth.currentUser);
+
+  } catch (error) {
+    console.error(error);
+  }
+};
+
+
+  if (!user) {
+    return <LoginPage />;
+  }
+
+
   return (
     <div className="flex h-screen bg-slate-50 overflow-hidden font-sans">
       <Navigation activeTab={activeTab} setActiveTab={setActiveTab} />
-      
+     
       <main className="flex-1 flex flex-col min-w-0">
         {/* Header Section */}
         <header className="h-20 bg-white border-b border-slate-200 px-8 flex items-center justify-between shrink-0 sticky top-0 z-10">
@@ -119,20 +323,28 @@ export default function App() {
                   className="flex items-center gap-2 p-1 pl-3 bg-slate-50 border border-slate-100 rounded-full hover:bg-white transition-all shadow-sm"
                 >
                   <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs font-black">
-                    T
+                    {user?.displayName
+                  ?.split(' ')
+                  .map(word => word[0])
+                  .slice(0, 2)
+                  .join('')
+                  .toUpperCase() || 'U'}
                   </div>
                   <ChevronDown size={14} className="text-slate-400 mr-1" />
                 </button>
                 {isUserMenuOpen && (
                   <div className="absolute right-0 mt-2 w-48 bg-white rounded-2xl shadow-2xl border border-slate-100 py-2 z-50">
                     <div className="px-4 py-2 border-b border-slate-50 mb-1">
-                      <p className="text-xs font-black text-slate-800">Teacher Account</p>
-                      <p className="text-[10px] text-slate-400">tiara@lazuardi.sch.id</p>
+                      <p className="text-xs font-black text-slate-800">{user?.displayName || 'Teacher'}</p>
+                      <p className="text-[10px] text-slate-400">{user?.email}</p>
                     </div>
                     <button className="w-full text-left px-4 py-2 text-xs text-slate-600 hover:bg-slate-50 flex items-center gap-2">
                       <Settings size={14} /> Profile Settings
                     </button>
-                    <button className="w-full text-left px-4 py-2 text-xs text-red-500 hover:bg-red-50 flex items-center gap-2">
+                    <button
+                      onClick={handleLogout}
+                      className="w-full text-left px-4 py-2 text-xs text-red-500 hover:bg-red-50 flex items-center gap-2"
+                    >
                       <LogOut size={14} /> Sign Out
                     </button>
                   </div>
@@ -208,7 +420,6 @@ export default function App() {
               <MonthlyDashboard 
                 student={selectedStudent} 
                 records={studentRecords} 
-                allRecords={records}
                 onUpdateRecords={setRecords}
               />
             )}

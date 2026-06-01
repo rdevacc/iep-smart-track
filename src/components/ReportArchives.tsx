@@ -3,6 +3,8 @@ import { DailyRecord } from '../types';
 import { FileText, Search, Calendar, Download, Eye, Clock, Archive } from 'lucide-react';
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
+import JSZip from 'jszip';
+import { saveAs } from 'file-saver';
 
 interface ReportArchivesProps {
   records: DailyRecord[];
@@ -10,11 +12,133 @@ interface ReportArchivesProps {
 
 export const ReportArchives = ({ records }: ReportArchivesProps) => {
   const [search, setSearch] = useState('');
+  const [isExporting, setIsExporting] = useState(false);
 
   const filteredRecords = records.filter(r => 
     r.activityLog.toLowerCase().includes(search.toLowerCase()) ||
     format(new Date(r.date), 'MMMM yyyy', { locale: id }).toLowerCase().includes(search.toLowerCase())
   );
+
+  const batchExport = async () => {
+    try {
+      setIsExporting(true);
+
+      const recordsWithPdf = filteredRecords.filter(
+        record => !!record.pdfUrl
+      );
+
+      if (recordsWithPdf.length === 0) {
+        alert('No PDF reports available.');
+        return;
+      }
+
+      const zip = new JSZip();
+
+      const chunkSize = 5;
+
+      for (
+        let i = 0;
+        i < recordsWithPdf.length;
+        i += chunkSize
+      ) {
+
+        const chunk =
+          recordsWithPdf.slice(
+            i,
+            i + chunkSize
+          );
+
+        await Promise.all(
+          chunk.map(async (record) => {
+
+            try {
+
+              const response =
+                await fetch(
+                  record.pdfUrl!
+                );
+
+              if (!response.ok) {
+                throw new Error(
+                  `Failed to download PDF ${record.id}`
+                );
+              }
+
+              const blob =
+                await response.blob();
+
+              const fileName =
+                `report_${record.date}_${record.id}.pdf`
+                  .replace(
+                    /[^\w\-\.]/g,
+                    '_'
+                  );
+
+              zip.file(
+                fileName,
+                blob
+              );
+
+            } catch (error) {
+
+              console.error(
+                'Batch Export Error:',
+                error
+              );
+
+            }
+
+          })
+        );
+
+      }
+
+      const zipBlob =
+        await zip.generateAsync({
+          type: 'blob',
+          compression: 'DEFLATE',
+          compressionOptions: {
+            level: 6
+          }
+        });
+
+      const now = new Date();
+
+      const zipName =
+        `IEP_SmartTrack_Reports_${
+          now.getFullYear()
+        }-${
+          String(
+            now.getMonth() + 1
+          ).padStart(2, '0')
+        }-${
+          String(
+            now.getDate()
+          ).padStart(2, '0')
+        }.zip`;
+
+      saveAs(
+        zipBlob,
+        zipName
+      );
+
+    } catch (error) {
+
+      console.error(
+        'ZIP creation failed:',
+        error
+      );
+
+      alert(
+        'Failed to create ZIP archive.'
+      );
+
+    } finally {
+
+      setIsExporting(false);
+
+    }
+  };
 
   return (
     <div className="h-full flex flex-col gap-6">
@@ -30,9 +154,32 @@ export const ReportArchives = ({ records }: ReportArchivesProps) => {
           />
         </div>
         <div className="flex gap-2">
-           <button className="bg-slate-900 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-lg shadow-slate-900/10 flex items-center gap-2">
-            <Download size={16} /> Batch Export
-          </button>
+           <button
+              onClick={batchExport}
+              disabled={isExporting}
+              className="
+                bg-slate-900
+                text-white
+                px-4
+                py-2
+                rounded-xl
+                text-sm
+                font-bold
+                shadow-lg
+                shadow-slate-900/10
+                flex
+                items-center
+                gap-2
+                disabled:opacity-50
+                disabled:cursor-not-allowed
+              "
+            >
+              <Download size={16} />
+
+              {isExporting
+                ? 'Creating ZIP...'
+                : 'Batch Export'}
+            </button>
         </div>
       </div>
 
@@ -68,10 +215,48 @@ export const ReportArchives = ({ records }: ReportArchivesProps) => {
                   {format(new Date(record.date), 'HH:mm')}
                 </div>
                 <div className="flex gap-2">
-                  <button className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all">
+                  <button
+                    onClick={() => {
+                      if (record.pdfUrl) {
+                        window.open(
+                          record.pdfUrl,
+                          '_blank'
+                        );
+                      }
+                    }}
+                    className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
+                  >
                     <Eye size={16} />
                   </button>
-                  <button className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all">
+                  <button
+                    onClick={() => {
+
+                      if (!record.pdfUrl) {
+                        return;
+                      }
+
+                      const a =
+                        document.createElement(
+                          'a'
+                        );
+
+                      a.href =
+                        record.pdfUrl;
+
+                      a.download =
+                        `report-${record.id}.pdf`;
+
+                      document.body
+                        .appendChild(a);
+
+                      a.click();
+
+                      document.body
+                        .removeChild(a);
+
+                    }}
+                    className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
+                  >
                     <Download size={16} />
                   </button>
                 </div>

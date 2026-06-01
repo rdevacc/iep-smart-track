@@ -17,11 +17,14 @@ import { jsPDF } from 'jspdf';
 interface DashboardProps {
   student: Student;
   records: DailyRecord[];
-  allRecords: DailyRecord[];
   onUpdateRecords: (records: DailyRecord[]) => void;
 }
 
-export const MonthlyDashboard = ({ student, records, allRecords, onUpdateRecords }: DashboardProps) => {
+export const MonthlyDashboard = ({
+  student,
+  records,
+  onUpdateRecords
+}: DashboardProps) => {
   const [activeSubTab, setActiveSubTab] = useState<'charts' | 'spreadsheet' | 'form' | 'rapor' | 'appscript'>('charts');
   const [raporSubView, setRaporSubView] = useState<'eval' | 'profile'>('eval');
   const [aiConclusion, setAiConclusion] = useState<string | null>(null);
@@ -163,9 +166,9 @@ export const MonthlyDashboard = ({ student, records, allRecords, onUpdateRecords
   // Handle live grid updates
   const handleCellClickAndIncrement = (dateStr: string, indId: string) => {
     const recordDate = `${dateStr}T12:00:00Z`;
-    const targetRecord = allRecords.find(r => r.studentId === student.id && r.date.startsWith(dateStr));
+    const targetRecord = records.find(r => r.studentId === student.id && r.date.startsWith(dateStr));
     
-    let updatedRecords = [...allRecords];
+    let updatedRecords = [...records];
     let currentValue: Score = 4; // Start default value at 4
 
     if (targetRecord) {
@@ -173,7 +176,7 @@ export const MonthlyDashboard = ({ student, records, allRecords, onUpdateRecords
       currentValue = currentScore ? ((currentScore % 5) + 1) as Score : 4;
       
       const newScores = { ...targetRecord.scores, [indId]: currentValue };
-      updatedRecords = allRecords.map(r => r.id === targetRecord.id ? { ...r, scores: newScores } : r);
+      updatedRecords = records.map(r => r.id === targetRecord.id ? { ...r, scores: newScores } : r);
     } else {
       // Create new record for this date
       const newRecord: DailyRecord = {
@@ -211,7 +214,7 @@ export const MonthlyDashboard = ({ student, records, allRecords, onUpdateRecords
     };
 
     // Filter out existing records for this specific date and insert
-    const preFiltered = allRecords.filter(r => !(r.studentId === student.id && r.date.startsWith(formDate)));
+    const preFiltered = records.filter(r => !(r.studentId === student.id && r.date.startsWith(formDate)));
     onUpdateRecords([newRecord, ...preFiltered]);
 
     setFormSuccess(true);
@@ -361,12 +364,25 @@ function recomputeIEPMonthlySummary(sheet) {
     setTimeout(() => setIsCodeCopied(false), 2000);
   };
 
-  if (!stats) {
+  if (records.length === 0) {
     return (
-      <div id="no-assessment-view" className="h-full flex flex-col items-center justify-center text-slate-400 bg-white rounded-3xl border border-dashed border-slate-300 p-12 gap-4">
-        <AlertCircle size={48} className="text-amber-500 opacity-60" />
-        <h3 className="font-bold text-slate-700 text-lg">Format Database Belum Terbaca</h3>
-        <p className="text-sm max-w-sm text-center text-slate-400">Silakan isi IEP atau daftarkan indikator terlebih dahulu melalui halaman Database Siswa agar data monitoring termuat.</p>
+      <div
+        id="no-assessment-view"
+        className="h-full flex flex-col items-center justify-center text-slate-400 bg-white rounded-3xl border border-dashed border-slate-300 p-12 gap-4"
+      >
+        <AlertCircle
+          size={48}
+          className="text-blue-500 opacity-60"
+        />
+
+        <h3 className="font-bold text-slate-700 text-lg">
+          Belum Ada Data Monitoring
+        </h3>
+
+        <p className="text-sm max-w-sm text-center text-slate-400">
+          Siswa sudah terdaftar dan indikator IEP sudah tersedia.
+          Silakan lakukan monitoring harian terlebih dahulu agar dashboard dapat menampilkan grafik dan statistik perkembangan.
+        </p>
       </div>
     );
   }
@@ -482,7 +498,7 @@ function recomputeIEPMonthlySummary(sheet) {
                   <p className="text-[9px] font-black text-blue-400 uppercase tracking-widest mb-1">SKALA KATEGORI</p>
                   <div className="flex items-baseline gap-2">
                     <span className="text-3xl font-black text-white">{stats.grade}</span>
-                    <span className="text-[10px] text-blue-200 font-bold truncate max-w-[130px]">{stats.categoryText}</span>
+                    <span className="text-[10px] text-blue-200 font-bold truncate max-w-[130px]">{stats.category}</span>
                   </div>
                   <p className="text-[9px] text-slate-500 mt-2 font-medium">Standard Kurikulum Lazuardi</p>
                 </div>
@@ -508,7 +524,7 @@ function recomputeIEPMonthlySummary(sheet) {
                     <span className="text-[10px] font-black text-blue-600 bg-blue-50 px-3 py-1.5 rounded-full uppercase tracking-wider">January 2026</span>
                   </div>
 
-                  <div className="w-full h-[260px] pt-4">
+                  <div className="bg-white rounded-xl p-5 h-[300px]">
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={stats.trendData}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />

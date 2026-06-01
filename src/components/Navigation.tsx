@@ -3,6 +3,9 @@ import { LayoutDashboard, FileInput, Users, Archive, LogOut } from 'lucide-react
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
+import { auth } from '../lib/firebase';
+import { useAuthState } from 'react-firebase-hooks/auth';
+
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
@@ -35,6 +38,7 @@ interface NavigationProps {
 }
 
 export const Navigation = ({ activeTab, setActiveTab }: NavigationProps) => {
+  const [user] = useAuthState(auth);
   return (
     <aside className="w-64 bg-slate-900 text-white flex flex-col h-full shrink-0">
       <div className="p-6">
@@ -76,7 +80,12 @@ export const Navigation = ({ activeTab, setActiveTab }: NavigationProps) => {
       <div className="mt-auto p-6 border-t border-slate-800">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-xs font-bold ring-2 ring-slate-800">
-            T
+            {user?.displayName
+            ?.split(' ')
+            .map(word => word[0])
+            .slice(0, 2)
+            .join('')
+            .toUpperCase() || 'U'}
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium truncate">Teacher Account</p>

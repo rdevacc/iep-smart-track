@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Search, Filter, MoreVertical, GraduationCap, Plus, Trash2, X, FileText, UploadCloud, CheckCircle2, Paperclip } from 'lucide-react';
 import { Student, Indicator } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
+import { parseIepFile } from '../services/iep-parser.service';
+import { auth } from '../lib/firebase';
 
 interface StudentDatabaseProps {
   students: Student[];
@@ -13,7 +15,16 @@ interface StudentDatabaseProps {
 export const StudentDatabase = ({ students, onAddStudent, onDeleteStudent, onUpdateStudent }: StudentDatabaseProps) => {
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [uploadedFile, setUploadedFile] = useState<{ name: string; size: string; date: string } | null>(null);
+  const [uploadedFile,
+    setUploadedFile] =
+    useState<{
+      name: string;
+      size: number;
+      date: string;
+
+      fileUrl: string;
+      storagePath: string;
+    } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -25,42 +36,55 @@ export const StudentDatabase = ({ students, onAddStudent, onDeleteStudent, onUpd
     setIsDragging(false);
   };
 
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const files = e.dataTransfer.files;
-    if (files && files.length > 0) {
-      const file = files[0];
-      const extension = file.name.split('.').pop()?.toLowerCase();
-      if (extension === 'pdf' || extension === 'docx' || extension === 'doc') {
-        const sizeStr = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
-        setUploadedFile({
-          name: file.name,
-          size: sizeStr,
-          date: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
-        });
-      } else {
-        alert('Format file tidak didukung. Harap upload berkas PDF atau DOCX.');
-      }
-    }
-  };
+  const handleDrop = async (
+    e: React.DragEvent
+    ) => {
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (files && files.length > 0) {
-      const file = files[0];
-      const extension = file.name.split('.').pop()?.toLowerCase();
-      if (extension === 'pdf' || extension === 'docx' || extension === 'doc') {
-        const sizeStr = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
-        setUploadedFile({
-          name: file.name,
-          size: sizeStr,
-          date: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
-        });
-      } else {
-        alert('Format file tidak didukung. Harap upload berkas PDF atau DOCX.');
+      e.preventDefault();
+
+      setIsDragging(false);
+
+      const files =
+        e.dataTransfer.files;
+
+      if (
+        files &&
+        files.length > 0
+      ) {
+
+        const file =
+          files[0];
+
+        await processIepFile(
+          file
+        );
+
       }
+
+    };
+
+  
+  const handleFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+
+    const files =
+      e.target.files;
+
+    if (
+      files &&
+      files.length > 0
+    ) {
+
+      const file =
+        files[0];
+
+      await processIepFile(
+        file
+      );
+
     }
+
   };
   
   // New Student Form State
@@ -76,6 +100,98 @@ export const StudentDatabase = ({ students, onAddStudent, onDeleteStudent, onUpd
   const [newPhone, setNewPhone] = useState('');
   const [newIndicators, setNewIndicators] = useState<Indicator[]>([]);
   const [tempIndicator, setTempIndicator] = useState({ category: '', text: '' });
+
+  const processIepFile = async (file: File) => {
+
+    const extension =
+      file.name
+        .split('.')
+        .pop()
+        ?.toLowerCase();
+
+    if (
+      extension !== 'pdf' &&
+      extension !== 'docx' &&
+      extension !== 'doc'
+    ) {
+
+      alert(
+        'Format file tidak didukung. Harap upload berkas PDF atau DOCX.'
+      );
+
+      return;
+    }
+
+    const fileSize = file.size;
+
+    try {
+
+      const goals =
+        await parseIepFile(file);
+
+      console.log(
+        'HASIL PARSING:',
+        goals
+      );
+
+      setUploadedFile({
+        name: file.name,
+        size: fileSize,
+        date: new Date()
+          .toLocaleDateString(
+            "id-ID",
+            {
+              day: "numeric",
+              month: "short",
+              year: "numeric"
+            }
+          ),
+
+        fileUrl: '',
+        storagePath: ''
+      });
+
+      if (
+        goals.length > 0
+      ) {
+
+        const parsedIndicators =
+          goals.map(
+            goal => ({
+              id:
+                crypto.randomUUID(),
+
+              category:
+                goal.category,
+
+              text:
+                goal.text
+            })
+          );
+
+        setNewIndicators(
+          prev => [
+            ...prev,
+            ...parsedIndicators
+          ]
+        );
+
+      }
+
+    } catch (error) {
+
+      console.error(
+        'PARSE ERROR:',
+        error
+      );
+
+      alert(
+        'Gagal membaca dokumen IEP.'
+      );
+
+    }
+
+  };
 
   const filteredStudents = students.filter(s => 
     s.name.toLowerCase().includes(search.toLowerCase()) || 
@@ -96,6 +212,7 @@ export const StudentDatabase = ({ students, onAddStudent, onDeleteStudent, onUpd
     e.preventDefault();
     onAddStudent({
       name: newName,
+      ownerId: auth.currentUser?.uid || '',
       class: newClass,
       nisn: newNisn,
       nis: newNis,
@@ -107,7 +224,23 @@ export const StudentDatabase = ({ students, onAddStudent, onDeleteStudent, onUpd
       phone: newPhone,
       schoolName: 'Lazuardi Global Compassionate School',
       indicators: newIndicators,
-      uploadedFile: uploadedFile || undefined
+      uploadedFile: uploadedFile
+        ? {
+          fileName:
+            uploadedFile.name,
+          size:
+            uploadedFile.size,
+          fileUrl:
+            uploadedFile.fileUrl,
+          storagePath:
+            uploadedFile.storagePath,
+          uploadedAt:
+            new Date()
+              .toISOString(),
+          contentType:
+            "application/pdf"
+        }
+        : undefined,
     });
     // Reset form
     setNewName('');
@@ -192,10 +325,10 @@ export const StudentDatabase = ({ students, onAddStudent, onDeleteStudent, onUpd
                         <div className="flex items-center gap-2 min-w-0">
                           <FileText size={16} className="text-rose-500 shrink-0" />
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-slate-700 truncate max-w-[120px]" title={student.uploadedFile.name}>
-                              {student.uploadedFile.name}
+                            <p className="text-xs font-bold text-slate-700 truncate max-w-[120px]" title={student.uploadedFile.fileName}>
+                              {student.uploadedFile.fileName}
                             </p>
-                            <span className="text-[9px] text-slate-400 block -mt-0.5">{student.uploadedFile.size}</span>
+                            <span className="text-[9px] text-slate-400 block -mt-0.5">{(student.uploadedFile.size / 1024 / 1024).toFixed(2)} MB</span>
                           </div>
                         </div>
                         <button
@@ -226,20 +359,23 @@ export const StudentDatabase = ({ students, onAddStudent, onDeleteStudent, onUpd
                             if (files && files.length > 0) {
                               const file = files[0];
                               const extension = file.name.split('.').pop()?.toLowerCase();
-                              if (extension === 'pdf' || extension === 'docx' || extension === 'doc') {
-                                const sizeStr = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+                              if (extension === 'pdf') {
+                                const fileSize = file.size;
                                 if (onUpdateStudent) {
                                   onUpdateStudent({
                                     ...student,
                                     uploadedFile: {
-                                      name: file.name,
-                                      size: sizeStr,
-                                      date: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+                                      fileName: file.name,
+                                      size: fileSize,
+                                      fileUrl: '',
+                                      storagePath: '',
+                                      uploadedAt: new Date().toISOString(),
+                                      contentType: file.type
                                     }
                                   });
                                 }
                               } else {
-                                alert('Format file tidak didukung. Harap upload berkas PDF atau DOCX.');
+                                alert('Format file tidak didukung. Harap upload berkas PDF.');
                               }
                             }
                           }}
@@ -253,7 +389,18 @@ export const StudentDatabase = ({ students, onAddStudent, onDeleteStudent, onUpd
                   </td>
                   <td className="px-6 py-4 text-right">
                     <button 
-                      onClick={() => onDeleteStudent(student.id)}
+                      onClick={() => {
+
+                        console.log(
+                          "DELETE STUDENT:",
+                          student
+                        );
+
+                        onDeleteStudent(
+                          student.firestoreId!
+                        );
+
+                      }}
                       className="p-2 text-slate-300 hover:text-red-500 transition-colors"
                     >
                       <Trash2 size={16} />
